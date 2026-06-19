@@ -32,6 +32,9 @@ services:
       POSTFIX_milter_default_action: accept   # if rspamd is down, mail still goes out (unsigned)
     volumes:
       - ./data/postfix/spool:/var/spool/postfix
+      # Custom init scripts run at the end of the image startup (e.g. allow
+      # SASL-authenticated senders, since we lock mynetworks to localhost).
+      - ./docker-init.d:/docker-init.d:ro
       # TLS certs, read-only. Defaults to ./certs; point CERTS_DIR elsewhere
       # (e.g. Caddy's cert storage) in .env.
       - ${CERTS_DIR:-./certs}:/certs:ro
@@ -52,7 +55,9 @@ services:
     volumes:
       - ./config/rspamd/local.d:/etc/rspamd/local.d:ro
       - ./config/rspamd/override.d:/etc/rspamd/override.d:ro
-      - ./data/rspamd:/var/lib/rspamd
+      # Named volume (not a bind mount) so it inherits the image's _rspamd
+      # ownership and the worker can write (DKIM keys, etc.).
+      - rspamd_data:/var/lib/rspamd
     depends_on:
       - redis
     networks:
@@ -71,3 +76,6 @@ services:
 networks:
   mail:
     driver: bridge
+
+volumes:
+  rspamd_data:

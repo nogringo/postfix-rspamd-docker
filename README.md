@@ -39,6 +39,7 @@ docker compose logs -f
 
 ```bash
 docker compose up -d rspamd
+docker compose exec rspamd mkdir -p /var/lib/rspamd/dkim
 for d in $MAIL_DOMAINS; do
   docker compose exec rspamd \
     rspamadm dkim_keygen -s mail -b 2048 -d "$d" \
