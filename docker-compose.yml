@@ -1,0 +1,73 @@
+services:
+  postfix:
+    image: boky/postfix:v5.1.0
+    container_name: postfix
+    hostname: ${MAIL_HOSTNAME:-mail.example.com}
+    restart: unless-stopped
+    ports:
+      # Submission (STARTTLS + AUTH), outbound sending only.
+      # Override SUBMISSION_PORT in .env if 587 is already taken on the host.
+      - "${SUBMISSION_PORT:-587}:587"
+    environment:
+      # Hostname announced in HELO/EHLO (must match the reverse DNS of your IP!)
+      HOSTNAME: ${MAIL_HOSTNAME:-mail.example.com}
+      # Domains allowed to send (space separated)
+      ALLOWED_SENDER_DOMAINS: ${MAIL_DOMAINS:-example.com}
+      # SMTP accounts (SASL auth) - "user@dom:pass,user2@dom:pass2"
+      SMTPD_SASL_USERS: ${SMTP_USERS}
+      # Trust ONLY localhost so every client coming through the published port
+      # (NAT'd via the Docker gateway) must authenticate via SASL. No open relay.
+      POSTFIX_mynetworks: "127.0.0.0/8,[::1]/128"
+      # TLS. With TLS_CERT_FILE/TLS_KEY_FILE unset the image uses a self-signed
+      # cert (fine for testing). Set them in .env to use a real certificate.
+      POSTFIX_smtpd_tls_security_level: "may"
+      POSTFIX_smtpd_tls_auth_only: "yes"   # only allow SASL AUTH once STARTTLS is up
+      POSTFIX_smtpd_tls_cert_file: ${TLS_CERT_FILE:-}
+      POSTFIX_smtpd_tls_key_file: ${TLS_KEY_FILE:-}
+      # Rspamd milter (DKIM signing of outbound mail)
+      POSTFIX_smtpd_milters: inet:rspamd:11332
+      POSTFIX_non_smtpd_milters: inet:rspamd:11332
+      POSTFIX_milter_protocol: "6"
+      POSTFIX_milter_mail_macros: "i {mail_addr} {client_addr} {client_name} {auth_authen}"
+      POSTFIX_milter_default_action: accept   # if rspamd is down, mail still goes out (unsigned)
+    volumes:
+      - ./data/postfix/spool:/var/spool/postfix
+      # TLS certs, read-only. Defaults to ./certs; point CERTS_DIR elsewhere
+      # (e.g. Caddy's cert storage) in .env.
+      - ${CERTS_DIR:-./certs}:/certs:ro
+    depends_on:
+      - rspamd
+    networks:
+      - mail
+
+  rspamd:
+    image: rspamd/rspamd:4.1.1
+    container_name: rspamd
+    hostname: rspamd
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:11334:11334"   # web UI (controller worker) - local only
+    environment:
+      RSPAMD_REDIS_SERVERS: redis:6379
+    volumes:
+      - ./config/rspamd/local.d:/etc/rspamd/local.d:ro
+      - ./config/rspamd/override.d:/etc/rspamd/override.d:ro
+      - ./data/rspamd:/var/lib/rspamd
+    depends_on:
+      - redis
+    networks:
+      - mail
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: rspamd-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - ./data/redis:/data
+    networks:
+      - mail
+
+networks:
+  mail:
+    driver: bridge
