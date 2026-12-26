@@ -1,5 +1,8 @@
 # postfix-rspamd-docker
 
+> [!IMPORTANT]
+> This project is no longer maintained and has no replacement. The code stays available under the MIT license.
+
 A ready-to-run **outbound (send-only) SMTP server** with Docker Compose:
 Postfix for submission, Rspamd for DKIM signing and rate limiting, Redis as the
 Rspamd backend. Authenticate over SASL, sign with DKIM, deliver directly.
